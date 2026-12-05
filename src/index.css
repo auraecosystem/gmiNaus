@@ -1,0 +1,207 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle Gemini-style scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(68, 71, 70, 0.22);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(196, 199, 197, 0.2);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(68, 71, 70, 0.38);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(196, 199, 197, 0.35);
+}
+
+/* Markdown prose formatting */
+.gemini-prose {
+  font-size: 0.96875rem;
+  line-height: 1.68;
+  word-break: break-word;
+}
+
+.gemini-prose > *:first-child {
+  margin-top: 0;
+}
+
+.gemini-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.gemini-prose p {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.gemini-prose h1,
+.gemini-prose h2,
+.gemini-prose h3,
+.gemini-prose h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.gemini-prose h1 {
+  font-size: 1.45rem;
+  line-height: 1.3;
+}
+
+.gemini-prose h2 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.gemini-prose h3 {
+  font-size: 1.075rem;
+  line-height: 1.4;
+}
+
+.gemini-prose ul {
+  list-style-type: disc;
+  padding-left: 1.4rem;
+  margin-top: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.gemini-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.4rem;
+  margin-top: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.gemini-prose li {
+  margin-top: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.gemini-prose li > p {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.gemini-prose blockquote {
+  margin: 0.9rem 0;
+  padding: 0.65rem 1rem;
+  border-radius: 0.75rem;
+  background: rgba(240, 244, 249, 0.75);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: #444746;
+}
+
+.dark .gemini-prose blockquote {
+  background: rgba(40, 42, 44, 0.7);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #C4C7C5;
+}
+
+.gemini-prose hr {
+  border: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  margin: 1.25rem 0;
+}
+
+.dark .gemini-prose hr {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.gemini-prose a {
+  color: #0B57D0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dark .gemini-prose a {
+  color: #A8C7FA;
+}
+
+.gemini-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gemini-prose th,
+.gemini-prose td {
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark .gemini-prose th,
+.dark .gemini-prose td {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.gemini-prose th {
+  font-weight: 600;
+  background: #F0F4F9;
+}
+
+.dark .gemini-prose th {
+  background: #1E1F20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

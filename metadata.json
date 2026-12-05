@@ -1,0 +1,6 @@
+{
+  "name": "Gemini",
+  "description": "Multimodal AI chat workspace for writing, coding, research with web grounding, and visual analysis.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
