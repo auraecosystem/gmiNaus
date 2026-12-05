@@ -44,7 +44,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
   const [exportingTableKey, setExportingTableKey] = useState<string | null>(null);
   const [exportSuccessUrl, setExportSuccessUrl] = useState<{ url: string; key: string } | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportErrors, setExportErrors] = useState<Record<string, string>>({});
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -80,17 +80,21 @@ export const MessageList: React.FC<MessageListProps> = ({
   ) => {
     const key = `${msgId}-${tableIndex}`;
     setExportingTableKey(key);
-    setExportError(null);
+    setExportErrors((prev) => {
+      const next = { ...prev };
+      delete next[msgId];
+      return next;
+    });
     try {
       const title = `Gemini Table Export (${new Date().toLocaleDateString()})`;
       const { spreadsheetUrl } = await exportTableToGoogleSheets(title, headers, rows);
       setExportSuccessUrl({ url: spreadsheetUrl, key });
       window.setTimeout(() => {
         setExportSuccessUrl((prev) => (prev?.key === key ? null : prev));
-      }, 6000);
+      }, 8000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to export table to Google Sheets.';
-      setExportError(message);
+      setExportErrors((prev) => ({ ...prev, [msgId]: message }));
     } finally {
       setExportingTableKey(null);
     }
@@ -274,8 +278,8 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </div>
               )}
 
-              {exportError && (
-                <p className="text-xs text-[#B3261E] dark:text-[#F2B8B5]">{exportError}</p>
+              {exportErrors[msg.id] && (
+                <p className="text-xs text-[#B3261E] dark:text-[#F2B8B5]">{exportErrors[msg.id]}</p>
               )}
 
               {/* Grounding sources & search queries */}

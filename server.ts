@@ -280,6 +280,26 @@ async function createServer() {
     }
   });
 
+  app.get("/api/firebase-config", (_req: Request, res: Response) => {
+    const configPath = path.resolve(__dirname, "firebase-applet-config.json");
+    if (!fs.existsSync(configPath)) {
+      res.json({ configured: false, config: null });
+      return;
+    }
+    try {
+      const raw = fs.readFileSync(configPath, "utf-8");
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const projectId = typeof parsed.projectId === "string" ? parsed.projectId : "";
+      if (!projectId || projectId === "remixed-project-id") {
+        res.json({ configured: false, config: null });
+        return;
+      }
+      res.json({ configured: true, config: parsed });
+    } catch {
+      res.json({ configured: false, config: null });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === "production";
   if (!isProd) {
     const { createServer: createViteServer } = await import("vite");

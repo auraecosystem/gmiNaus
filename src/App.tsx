@@ -1,18 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CheckSquare,
   ChevronDown,
   Download,
+  ExternalLink,
   EyeOff,
+  FileSpreadsheet,
+  Loader2,
   Menu,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { Composer } from './components/Composer';
 import { GeminiMark } from './components/GeminiMark';
 import { InstructionsModal } from './components/InstructionsModal';
 import { MessageList } from './components/MessageList';
 import { Sidebar } from './components/Sidebar';
+import { TasksPanel } from './components/TasksPanel';
 import { GEM_PRESETS, MODEL_MODES, STARTER_PROMPTS } from './data/presets';
+import { exportChatToGoogleSheets } from './utils/googleSheets';
 import type {
   Attachment,
   ChatMessage,
@@ -113,6 +120,14 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [isExportingChatSheet, setIsExportingChatSheet] = useState(false);
+  const [chatSheetNotice, setChatSheetNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    url?: string;
+  } | null>(null);
+  const [tasksOpen, setTasksOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
 
   const [customInstructions, setCustomInstructions] = useState<string>(() => {
@@ -134,6 +149,7 @@ export default function App() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const modelMenuRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) ?? null,
@@ -168,6 +184,9 @@ export default function App() {
     const handleClickOutside = (e: MouseEvent) => {
       if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
         setModelMenuOpen(false);
+      }
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -662,6 +681,32 @@ export default function App() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    setExportMenuOpen(false);
+  };
+
+  const handleExportChatToSheet = async () => {
+    if (!activeSession || activeSession.messages.length === 0 || isExportingChatSheet) return;
+    setExportMenuOpen(false);
+    setIsExportingChatSheet(true);
+    setChatSheetNotice(null);
+    try {
+      const { spreadsheetUrl } = await exportChatToGoogleSheets(
+        activeSession.title,
+        activeSession.messages
+      );
+      setChatSheetNotice({
+        type: 'success',
+        message: 'Chat exported to Google Sheets.',
+        url: spreadsheetUrl,
+      });
+    } catch (err: unknown) {
+      setChatSheetNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to export chat to Google Sheets.',
+      });
+    } finally {
+      setIsExportingChatSheet(false);
+    }
   };
 
   const hasMessages = Boolean(activeSession && activeSession.messages.length > 0);
@@ -765,16 +810,63 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             {hasMessages && (
-              <button
-                type="button"
-                onClick={handleExportMarkdown}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#444746] dark:text-[#C4C7C5] hover:bg-[#F0F4F9] dark:hover:bg-[#1E1F20] transition-colors whitespace-nowrap shrink-0"
-                title="Export chat as Markdown"
-              >
-                <Download className="w-4 h-4" />
-                <span className="hidden sm:inline">Export</span>
-              </button>
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  disabled={isExportingChatSheet}
+                  onClick={() => setExportMenuOpen((p) => !p)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[#444746] dark:text-[#C4C7C5] hover:bg-[#F0F4F9] dark:hover:bg-[#1E1F20] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                  title="Export conversation"
+                  aria-expanded={exportMenuOpen}
+                >
+                  {isExportingChatSheet ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isExportingChatSheet ? 'Exporting...' : 'Export'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                </button>
+
+                {exportMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-white dark:bg-[#1E1F20] border border-[#E1E3E1] dark:border-[#333537] shadow-lg p-1.5 z-40">
+                    <button
+                      type="button"
+                      onClick={handleExportChatToSheet}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-sm text-[#1F1F1F] dark:text-[#E3E3E3] hover:bg-[#F0F4F9] dark:hover:bg-[#282A2C] transition-colors"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-[#0B57D0] dark:text-[#A8C7FA] shrink-0" />
+                      <span>Export to Google Sheets</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportMarkdown}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-sm text-[#1F1F1F] dark:text-[#E3E3E3] hover:bg-[#F0F4F9] dark:hover:bg-[#282A2C] transition-colors"
+                    >
+                      <Download className="w-4 h-4 text-[#444746] dark:text-[#C4C7C5] shrink-0" />
+                      <span>Download Markdown</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setTasksOpen((p) => !p)}
+              aria-pressed={tasksOpen}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                tasksOpen
+                  ? 'bg-[#D3E3FD] text-[#041E49] dark:bg-[#004A77] dark:text-[#C2E7FF]'
+                  : 'text-[#444746] dark:text-[#C4C7C5] hover:bg-[#F0F4F9] dark:hover:bg-[#1E1F20]'
+              }`}
+              title="Open Google Tasks"
+            >
+              <CheckSquare className="w-4 h-4" />
+              <span className="hidden sm:inline">Tasks</span>
+            </button>
 
             <button
               type="button"
@@ -792,6 +884,39 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {chatSheetNotice && (
+          <div
+            className={`mx-4 sm:mx-6 mt-1 mb-2 px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+              chatSheetNotice.type === 'success'
+                ? 'bg-[#E6F4EA] dark:bg-[#1E3A2A] border-[#CEEAD6] dark:border-[#2E6B47] text-[#137333] dark:text-[#81C995]'
+                : 'bg-[#FCE8E6] dark:bg-[#3F1F1E] border-[#F2B8B5] dark:border-[#8C1D18] text-[#8C1D18] dark:text-[#F2B8B5]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span>{chatSheetNotice.message}</span>
+              {chatSheetNotice.url && (
+                <a
+                  href={chatSheetNotice.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
+                >
+                  <span>Open Google Sheet</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setChatSheetNotice(null)}
+              className="p-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10"
+              aria-label="Dismiss notification"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Scrollable chat viewport */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
@@ -879,6 +1004,8 @@ export default function App() {
           }}
         />
       </main>
+
+      <TasksPanel open={tasksOpen} onClose={() => setTasksOpen(false)} />
 
       <InstructionsModal
         open={instructionsOpen}

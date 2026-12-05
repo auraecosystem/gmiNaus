@@ -1,60 +1,5 @@
-import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
-
-let firebaseConfig = {
-  apiKey: "AIzaSyMockKeyForDevelopment",
-  authDomain: "mock-project.firebaseapp.com",
-  projectId: "mock-project",
-  storageBucket: "mock-project.appspot.com",
-  messagingSenderId: "123456789",
-  appId: "1:123:web:abc",
-};
-
-try {
-  // Try importing generated config if present
-  // @ts-ignore
-  import(/* @vite-ignore */ '../../firebase-applet-config.json').then((cfg) => {
-    if (cfg && cfg.default) {
-      firebaseConfig = cfg.default;
-    }
-  }).catch(() => {});
-} catch {
-  // Use fallback
-}
-
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
-const auth = getAuth(app);
-
-const provider = new GoogleAuthProvider();
-provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-provider.addScope('https://www.googleapis.com/auth/drive.file');
-
-let cachedAccessToken: string | null = null;
-let isSigningIn = false;
-
-export const initGoogleSheetsAuth = (onAuthChange?: (user: User | null) => void) => {
-  return onAuthStateChanged(auth, (user: User | null) => {
-    if (!user) {
-      cachedAccessToken = null;
-    }
-    if (onAuthChange) onAuthChange(user);
-  });
-};
-
-export const signInForSheets = async (): Promise<string> => {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Failed to obtain Google access token.');
-    }
-    cachedAccessToken = credential.accessToken;
-    return cachedAccessToken;
-  } finally {
-    isSigningIn = false;
-  }
-};
+import { clearAccessToken, getAccessToken, googleSignIn } from './googleWorkspaceAuth';
+import type { ChatMessage } from '../types/chat';
 
 export interface ParsedTable {
   headers: string[];
@@ -68,17 +13,24 @@ export function extractTablesFromMarkdown(markdown: string): ParsedTable[] {
   let currentRowValues: string[][] = [];
   let inTable = false;
 
+  const parsePipeLine = (raw: string): string[] => {
+    const trimmed = raw.trim();
+    const parts = trimmed.split('|');
+    if (trimmed.startsWith('|')) parts.shift();
+    if (trimmed.endsWith('|')) parts.pop();
+    return parts.map((c) => c.trim());
+  };
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
-    if (line.startsWith('|') && line.endsWith('|')) {
-      const cells = line
-        .split('|')
-        .slice(1, -1)
-        .map((c) => c.trim());
+    if (line.includes('|') && (line.startsWith('|') || /^[^|]+\|[^|]+/.test(line))) {
+      const cells = parsePipeLine(line);
+      if (cells.length === 0) continue;
 
-      // Check if separator line e.g. |---|---|
-      if (cells.every((c) => /^[:?-]+$/.test(c))) {
-        inTable = true;
+      if (cells.every((c) => /^:?-{1,}:?$/.test(c))) {
+        if (currentHeaders.length > 0) {
+          inTable = true;
+        }
         continue;
       }
 
@@ -90,9 +42,9 @@ export function extractTablesFromMarkdown(markdown: string): ParsedTable[] {
     } else {
       if (inTable && currentHeaders.length > 0) {
         tables.push({ headers: currentHeaders, rows: currentRowValues });
-        currentHeaders = [];
-        currentRowValues = [];
       }
+      currentHeaders = [];
+      currentRowValues = [];
       inTable = false;
     }
   }
@@ -104,17 +56,17 @@ export function extractTablesFromMarkdown(markdown: string): ParsedTable[] {
   return tables;
 }
 
-export async function exportTableToGoogleSheets(
+async function createAndPopulateSheet(
   title: string,
-  headers: string[],
-  rows: string[][]
+  values: string[][],
+  retried = false
 ): Promise<{ spreadsheetUrl: string; spreadsheetId: string }> {
-  let token = cachedAccessToken;
+  let token = getAccessToken();
   if (!token) {
-    token = await signInForSheets();
+    const signedIn = await googleSignIn();
+    token = signedIn.accessToken;
   }
 
-  // 1. Create spreadsheet
   const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
     headers: {
@@ -123,31 +75,29 @@ export async function exportTableToGoogleSheets(
     },
     body: JSON.stringify({
       properties: {
-        title: title || 'Gemini Table Export',
+        title: title || 'Gemini Export',
       },
     }),
   });
 
   if (!createRes.ok) {
     const errText = await createRes.text();
-    if (errText.includes('invalid') || errText.includes('token') || createRes.status === 401) {
-      token = await signInForSheets();
-      return exportTableToGoogleSheets(title, headers, rows);
+    if (!retried && (createRes.status === 401 || errText.toLowerCase().includes('invalid'))) {
+      clearAccessToken();
+      return createAndPopulateSheet(title, values, true);
     }
     throw new Error(`Failed to create Google Sheet: ${errText}`);
   }
 
   const sheetData = (await createRes.json()) as {
     spreadsheetId: string;
-    spreadsheetUrl: string;
+    spreadsheetUrl?: string;
   };
 
   const spreadsheetId = sheetData.spreadsheetId;
   const spreadsheetUrl =
     sheetData.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 
-  // 2. Append values
-  const values = [headers, ...rows];
   const appendRes = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sheet1!A1:append?valueInputOption=USER_ENTERED`,
     {
@@ -156,9 +106,7 @@ export async function exportTableToGoogleSheets(
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        values,
-      }),
+      body: JSON.stringify({ values }),
     }
   );
 
@@ -168,4 +116,27 @@ export async function exportTableToGoogleSheets(
   }
 
   return { spreadsheetUrl, spreadsheetId };
+}
+
+export async function exportTableToGoogleSheets(
+  title: string,
+  headers: string[],
+  rows: string[][]
+): Promise<{ spreadsheetUrl: string; spreadsheetId: string }> {
+  return createAndPopulateSheet(title, [headers, ...rows]);
+}
+
+export async function exportChatToGoogleSheets(
+  title: string,
+  messages: ChatMessage[]
+): Promise<{ spreadsheetUrl: string; spreadsheetId: string }> {
+  const headers = ['Timestamp', 'Role', 'Message', 'Model', 'Sources'];
+  const rows = messages.map((msg) => [
+    new Date(msg.createdAt).toISOString(),
+    msg.role === 'user' ? 'User' : 'Gemini',
+    msg.text || '',
+    msg.modelLabel || '',
+    msg.sources?.map((s) => `${s.title} (${s.uri})`).join('\n') || '',
+  ]);
+  return createAndPopulateSheet(title || 'Gemini Chat Export', [headers, ...rows]);
 }
